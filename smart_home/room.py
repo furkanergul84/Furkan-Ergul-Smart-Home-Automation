@@ -93,6 +93,12 @@ class Room:
         # Polymorphism: each device computes its own power in its own way.
         return sum(device.current_power for device in self._devices.values())
 
+    # ---- persistence -----------------------------------------------------
+    def to_dict(self) -> dict:
+        return {"name": self._name,
+                "devices": [d.to_dict() for d in self._devices.values()],
+                "sensors": [s.to_dict() for s in self._sensors.values()]}
+
     # ---- magic methods ---------------------------------------------------
     def __len__(self) -> int:
         return len(self._devices)

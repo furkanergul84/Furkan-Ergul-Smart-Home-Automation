@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from .clock import SimulatedClock
 from .devices import Device
 from .events import EventLog
-from .exceptions import DeviceNotFoundError, DuplicateError, InvalidValueError
+from .exceptions import DeviceNotFoundError, DuplicateError, InvalidValueError, PersistenceError
 from .room import Room
 from .sensors import Sensor
 
@@ -85,6 +87,36 @@ class House:
     @property
     def current_power(self) -> float:
         return sum(room.current_power for room in self._rooms.values())
+
+    # ---- persistence -----------------------------------------------------
+    def to_dict(self) -> dict:
+        """Everything needed to rebuild the house: rooms, devices, sensors, history, clock."""
+        return {
+            "format_version": 1,
+            "name": self._name,
+            "clock": self.clock.now().isoformat(),
+            "rooms": [room.to_dict() for room in self._rooms.values()],
+            "events": self._event_log.to_list(),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> House:
+        """Rebuild a house from `to_dict()` output. Raises PersistenceError on bad data."""
+        try:
+            house = cls(data["name"], SimulatedClock(datetime.fromisoformat(data["clock"])))
+            for room_data in data["rooms"]:
+                room = house.add_room(room_data["name"])
+                for device_data in room_data.get("devices", []):
+                    room.add_device(Device.from_dict(device_data))
+                for sensor_data in room_data.get("sensors", []):
+                    room.add_sensor(Sensor.from_dict(sensor_data))
+            house._event_log.load_list(data.get("events", []))
+        except PersistenceError:
+            raise
+        except (KeyError, TypeError, ValueError, AttributeError) as error:
+            # InvalidValueError is a ValueError, so invalid saved values land here too
+            raise PersistenceError(f"Saved house data is invalid: {error}") from error
+        return house
 
     def __len__(self) -> int:
         return len(self._rooms)
