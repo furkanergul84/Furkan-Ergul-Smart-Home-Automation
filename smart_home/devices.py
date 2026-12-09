@@ -23,6 +23,32 @@ class Device(ABC):
 
     # Class attribute: shared by all devices, used to give each one a unique id.
     _id_counter = 0
+    # Registry of concrete device classes, filled automatically by __init_subclass__.
+    _registry: dict[str, type] = {}
+
+    def __init_subclass__(cls, **kwargs) -> None:
+        """Every concrete subclass registers itself (used by the factory and by loading)."""
+        super().__init_subclass__(**kwargs)
+        Device._registry[cls.__name__] = cls
+
+    @classmethod
+    def available_types(cls) -> list[str]:
+        return sorted(Device._registry)
+
+    @classmethod
+    def create(cls, type_name: str, name: str, power_watts=None) -> Device:
+        """Factory method: build a device from its type name (no if/elif chain)."""
+        try:
+            device_class = Device._registry[type_name]
+        except KeyError:
+            raise InvalidValueError(f"Unknown device type: {type_name!r}.") from None
+        if power_watts in (None, ""):
+            return device_class(name)
+        try:
+            power = float(power_watts)
+        except (TypeError, ValueError):
+            raise InvalidValueError("Power must be a number.") from None
+        return device_class(name, power)
 
     def __init__(self, name: str, power_watts: float) -> None:
         if not isinstance(name, str) or not name.strip():
@@ -136,6 +162,53 @@ class Device(ABC):
                        f"{hours} h at {self.current_power:.1f} W")
         return energy
 
+    # ------------------------------------------------------------------ #
+    # Generic settings interface (used by the web UI without type checks)
+    # ------------------------------------------------------------------ #
+    def settings(self) -> dict[str, str]:
+        """Adjustable settings of this device type: {name: current value}."""
+        return {}
+
+    def apply_setting(self, name: str, value: str) -> None:
+        """Change one setting given as text (e.g. from a web form)."""
+        raise InvalidValueError(f"{self.device_type} has no setting {name!r}.")
+
+    # ------------------------------------------------------------------ #
+    # Persistence
+    # ------------------------------------------------------------------ #
+    def to_dict(self) -> dict:
+        data = {"type": type(self).__name__, "id": self._device_id, "name": self._name,
+                "power_watts": self._power_watts, "is_on": self._is_on}
+        data.update(self._extra_state())
+        return data
+
+    def _extra_state(self) -> dict:
+        """Hook for subclasses: additional fields to save."""
+        return {}
+
+    def _restore_extra_state(self, data: dict) -> None:
+        """Hook for subclasses: restore the additional fields."""
+
+    @classmethod
+    def from_dict(cls, data: dict) -> Device:
+        """Rebuild a device of the right subclass from saved data (no events are logged)."""
+        try:
+            device_class = Device._registry[data["type"]]
+            device = device_class(data["name"], data["power_watts"])
+            device._restore_id(str(data["id"]))
+            device._is_on = bool(data.get("is_on", False))
+            device._restore_extra_state(data)
+        except KeyError as error:
+            raise InvalidValueError(f"Saved device is missing field {error}.") from None
+        return device
+
+    def _restore_id(self, device_id: str) -> None:
+        self._device_id = device_id
+        try:   # keep the counter ahead of loaded ids so new ids stay unique
+            Device._id_counter = max(Device._id_counter, int(device_id.split("-")[1]))
+        except (IndexError, ValueError):
+            pass
+
     def _require_on(self, action: str) -> None:
         """Helper used by subclasses: raise an error if the device is OFF."""
         if not self._is_on:
@@ -204,6 +277,20 @@ class Light(Device):
     def status(self) -> str:
         return f"brightness {self._brightness}%"
 
+    def settings(self) -> dict[str, str]:
+        return {"brightness": str(self._brightness)}
+
+    def apply_setting(self, name: str, value: str) -> None:
+        if name != "brightness":
+            super().apply_setting(name, value)
+        self.brightness = _parse_number(value, "Brightness")
+
+    def _extra_state(self) -> dict:
+        return {"brightness": self._brightness}
+
+    def _restore_extra_state(self, data: dict) -> None:
+        self._brightness = int(data.get("brightness", 100))
+
 
 class Thermostat(Device):
     """Controls the heater of a room according to a target temperature."""
@@ -265,13 +352,54 @@ class Thermostat(Device):
         heating = "heating" if self.is_heating else "idle"
         return f"target {self._target_temperature:.1f}°C, now {current}°C, {heating}"
 
+    def settings(self) -> dict[str, str]:
+        return {"target_temperature": f"{self._target_temperature:.1f}"}
+
+    def apply_setting(self, name: str, value: str) -> None:
+        if name != "target_temperature":
+            super().apply_setting(name, value)
+        self.target_temperature = _parse_number(value, "Target temperature")
+
+    def _extra_state(self) -> dict:
+        return {"target_temperature": self._target_temperature,
+                "current_temperature": self._current_temperature}
+
+    def _restore_extra_state(self, data: dict) -> None:
+        self._target_temperature = float(data.get("target_temperature", 21.0))
+        current = data.get("current_temperature")
+        self._current_temperature = None if current is None else float(current)
+
 
 class Camera(Device):
-    """A security camera that can record."""
+    """A security camera that can record.
+
+    Power profile: in stand-by (ON, not recording) it uses 40% of its rated
+    power; while recording (encoder + infrared) it uses 100%.
+    """
+
+    STANDBY_FACTOR = 0.4
 
     def __init__(self, name: str, power_watts: float = 5) -> None:
         super().__init__(name, power_watts)
         self._is_recording = False
+        self._snapshot_count = 0
+
+    @property
+    def current_power(self) -> float:
+        if not self._is_on:
+            return 0.0
+        return self._power_watts if self._is_recording else self._power_watts * self.STANDBY_FACTOR
+
+    def capture_snapshot(self, reason: str) -> dict:
+        """Simulate grabbing a picture; returns its metadata (file is not really written)."""
+        self._require_on("capture a snapshot")
+        self._snapshot_count += 1
+        moment = self._event_log.clock.now() if self._event_log is not None else None
+        stamp = moment.strftime("%Y%m%d_%H%M%S") if moment else "manual"
+        snapshot = {"camera": self._name, "file": f"{self._device_id}_{stamp}_{self._snapshot_count}.jpg",
+                    "reason": reason, "time": moment.isoformat() if moment else ""}
+        self._emit(EventType.SETTING_CHANGED, description=f"snapshot {snapshot['file']}")
+        return snapshot
 
     @property
     def device_type(self) -> str:
@@ -300,15 +428,43 @@ class Camera(Device):
     def status(self) -> str:
         return "recording" if self._is_recording else "not recording"
 
+    def settings(self) -> dict[str, str]:
+        return {"recording": "on" if self._is_recording else "off"}
+
+    def apply_setting(self, name: str, value: str) -> None:
+        if name != "recording":
+            super().apply_setting(name, value)
+        if _parse_switch(value):
+            self.start_recording()
+        else:
+            self.stop_recording()
+
+    def _extra_state(self) -> dict:
+        return {"is_recording": self._is_recording}
+
+    def _restore_extra_state(self, data: dict) -> None:
+        self._is_recording = bool(data.get("is_recording", False)) and self._is_on
+
 
 class AlarmSystem(Device):
-    """A house alarm that can be armed and triggered."""
+    """A house alarm that can be armed and triggered.
+
+    Power profile: rated power while ON; when triggered the siren adds
+    SIREN_WATTS on top of it.
+    """
+
+    SIREN_WATTS = 30.0
 
     def __init__(self, name: str, power_watts: float = 3) -> None:
         super().__init__(name, power_watts)
         self._is_armed = False
         self._is_triggered = False
         self._trigger_reason = None
+
+    @property
+    def current_power(self) -> float:
+        base = super().current_power
+        return base + self.SIREN_WATTS if self._is_triggered else base
 
     @property
     def device_type(self) -> str:
@@ -358,3 +514,39 @@ class AlarmSystem(Device):
         if self._is_triggered:
             return f"!!! TRIGGERED: {self._trigger_reason}"
         return "armed" if self._is_armed else "disarmed"
+
+    def settings(self) -> dict[str, str]:
+        return {"armed": "on" if self._is_armed else "off"}
+
+    def apply_setting(self, name: str, value: str) -> None:
+        if name != "armed":
+            super().apply_setting(name, value)
+        if _parse_switch(value):
+            self.arm()
+        else:
+            self.disarm()
+
+    def _extra_state(self) -> dict:
+        return {"is_armed": self._is_armed, "is_triggered": self._is_triggered,
+                "trigger_reason": self._trigger_reason}
+
+    def _restore_extra_state(self, data: dict) -> None:
+        self._is_armed = bool(data.get("is_armed", False))
+        self._is_triggered = bool(data.get("is_triggered", False))
+        self._trigger_reason = data.get("trigger_reason")
+
+
+def _parse_number(value, what: str) -> float:
+    try:
+        return float(str(value).strip().replace(",", "."))
+    except ValueError:
+        raise InvalidValueError(f"{what} must be a number, got {value!r}.") from None
+
+
+def _parse_switch(value) -> bool:
+    text = str(value).strip().lower()
+    if text in ("on", "true", "1", "yes"):
+        return True
+    if text in ("off", "false", "0", "no"):
+        return False
+    raise InvalidValueError(f"Expected on/off, got {value!r}.")

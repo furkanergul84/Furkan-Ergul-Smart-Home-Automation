@@ -15,6 +15,50 @@ class Sensor(ABC):
     """Abstract base class of every sensor."""
 
     _id_counter = 0
+    _registry: dict = {}
+
+    def __init_subclass__(cls, **kwargs) -> None:
+        super().__init_subclass__(**kwargs)
+        Sensor._registry[cls.__name__] = cls
+
+    @classmethod
+    def available_types(cls) -> list:
+        return sorted(Sensor._registry)
+
+    @classmethod
+    def create(cls, type_name: str, name: str):
+        """Factory method: build a sensor from its type name."""
+        try:
+            return Sensor._registry[type_name](name)
+        except KeyError:
+            raise InvalidValueError(f"Unknown sensor type: {type_name!r}.") from None
+
+    def to_dict(self) -> dict:
+        return {"type": type(self).__name__, "id": self._sensor_id,
+                "name": self._name, "value": self._value}
+
+    @classmethod
+    def from_dict(cls, data: dict):
+        try:
+            sensor = Sensor._registry[data["type"]](data["name"])
+            sensor._sensor_id = str(data["id"])
+            try:
+                Sensor._id_counter = max(Sensor._id_counter, int(sensor._sensor_id.split("-")[1]))
+            except (IndexError, ValueError):
+                pass
+            if data.get("value") is not None:
+                sensor._validate(data["value"])
+                sensor._value = data["value"]
+        except KeyError as error:
+            raise InvalidValueError(f"Saved sensor is missing field {error}.") from None
+        return sensor
+
+    def parse(self, text: str):
+        """Convert text from a form into a value of the right type for this sensor."""
+        try:
+            return float(str(text).strip().replace(",", "."))
+        except ValueError:
+            raise InvalidValueError(f"{self.kind} reading must be a number, got {text!r}.") from None
 
     def __init__(self, name: str) -> None:
         if not isinstance(name, str) or not name.strip():
@@ -104,6 +148,15 @@ class TemperatureSensor(Sensor):
 
 class MotionSensor(Sensor):
     """Detects movement: True = motion detected, False = no motion."""
+
+    def parse(self, text: str):
+        # Overridden: motion readings are yes/no, not numbers.
+        value = str(text).strip().lower()
+        if value in ("1", "true", "yes", "on", "motion"):
+            return True
+        if value in ("0", "false", "no", "off", "none"):
+            return False
+        raise InvalidValueError("Motion reading must be yes/no.")
 
     @property
     def unit(self) -> str:
