@@ -1,0 +1,11 @@
+{
+  "source": "Sample residential tiered tariff for coursework (mock values, structure modelled on Turkish low/high consumption residential tariffs)",
+  "valid_from": "2026-10-01",
+  "retrieved": "2026-12-01",
+  "currency": "TRY",
+  "vat_rate": "0.20",
+  "tiers": [
+    { "up_to_kwh": "150", "price_per_kwh": "2.0767" },
+    { "up_to_kwh": null,  "price_per_kwh": "3.1150" }
+  ]
+}
