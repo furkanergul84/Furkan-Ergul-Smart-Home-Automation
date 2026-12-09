@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Analytics{% endblock %}
+{% block content %}
+<div class="grid">
+  <div class="card">
+    <h3>Top 3 devices by energy</h3>
+    <ol>{% for name, e in stats.top_devices %}<li>{{ name }} – {{ e }}</li>{% else %}<li><i>no data</i></li>{% endfor %}</ol>
+  </div>
+  <div class="card">
+    <h3>Busiest periods</h3>
+    <p>Peak consumption hour: <b>{% if stats.peak_hour %}{{ '%02d' % stats.peak_hour[0] }}:00 ({{ stats.peak_hour[1] }}){% else %}–{% endif %}</b></p>
+    <p>Busiest activity hour: <b>{% if stats.busiest_hour %}{{ '%02d' % stats.busiest_hour[0] }}:00 ({{ stats.busiest_hour[1] }} actions){% else %}–{% endif %}</b></p>
+    <p>Most active room: <b>{% if stats.most_active_room %}{{ stats.most_active_room[0] }} ({{ stats.most_active_room[1] }} actions){% else %}–{% endif %}</b></p>
+  </div>
+  <div class="card">
+    <h3>Devices by current power</h3>
+    <table>{% for d in sorted_devices %}<tr><td>{{ d.name }}</td><td>{{ '%.1f' % d.current_power }} W</td></tr>{% endfor %}</table>
+  </div>
+</div>
+<div class="card">
+  <h3>Anomalies</h3>
+  <p><small>Rules: {% for r in rules %}{{ r.name }}{% if not loop.last %}, {% endif %}{% endfor %}</small></p>
+  <table>
+    <tr><th>Time</th><th>Rule</th><th>Room</th><th>Source</th><th>Explanation</th></tr>
+    {% for a in anomalies %}
+    <tr><td>{{ a.timestamp.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ a.rule }}</td><td>{{ a.room }}</td><td>{{ a.source_name }}</td><td>{{ a.message }}</td></tr>
+    {% else %}<tr><td colspan="5"><i>No anomalies detected.</i></td></tr>{% endfor %}
+  </table>
+</div>
+<div class="card">
+  <h3>Alert outbox (simulated e-mail)</h3>
+  <table>
+    <tr><th>To</th><th>Subject</th><th>Message</th><th>Attachment</th></tr>
+    {% for m in outbox %}
+    <tr><td>{{ m.to }}</td><td class="alarm">{{ m.subject }}</td><td>{{ m.message }}</td><td>{{ m.attachment.file if m.attachment else '–' }}</td></tr>
+    {% else %}<tr><td colspan="4"><i>No alerts sent. Enter a smoke reading ≥ 30 % to test.</i></td></tr>{% endfor %}
+  </table>
+</div>
+{% endblock %}

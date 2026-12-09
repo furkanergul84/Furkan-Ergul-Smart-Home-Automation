@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Devices{% endblock %}
+{% block content %}
+<div class="card">
+  <form method="post" action="{{ url_for('simulate') }}" class="inline">
+    Let time pass: <input type="number" name="hours" value="24" min="1" max="1488" style="width:70px"> hours
+    <button>▶ Simulate</button>
+  </form>
+  &nbsp; Current load: <b>{{ '%.1f' % house.current_power }} W</b>
+  &nbsp; Active rules: {% for r in rules %}<i>{{ r.name }}</i>{% if not loop.last %}, {% endif %}{% endfor %}
+  <form method="post" action="{{ url_for('reset') }}" class="inline" style="float:right"
+        onsubmit="return confirm('Delete all data and restore the demo house?')">
+    <button>Reset demo data</button>
+  </form>
+</div>
+
+{% for room in house.rooms %}
+<div class="card">
+  <h3>{{ room.name }} <small>({{ '%.1f' % room.current_power }} W)</small></h3>
+  <table>
+    <tr><th>ID</th><th>Device</th><th>Type</th><th>State</th><th>Status</th><th>Power now</th><th>Settings</th></tr>
+    {% for d in room.devices %}
+    <tr>
+      <td>{{ d.device_id }}</td><td>{{ d.name }}</td><td>{{ d.device_type }}</td>
+      <td>
+        <form method="post" action="{{ url_for('toggle_device', device_id=d.device_id) }}" class="inline">
+          <button class="{{ 'on' if d.is_on else 'off' }}">{{ 'ON' if d.is_on else 'OFF' }}</button>
+        </form>
+      </td>
+      <td class="{{ 'alarm' if 'TRIGGERED' in d.status() }}">{{ d.status() }}</td>
+      <td>{{ '%.1f' % d.current_power }} W</td>
+      <td>
+        {% for name, value in d.settings().items() %}
+        <form method="post" action="{{ url_for('change_setting', device_id=d.device_id) }}" class="inline">
+          <input type="hidden" name="setting" value="{{ name }}">
+          {{ name }} <input name="value" value="{{ value }}" style="width:55px"><button>Set</button>
+        </form>
+        {% endfor %}
+      </td>
+    </tr>
+    {% else %}<tr><td colspan="7"><i>No devices.</i></td></tr>{% endfor %}
+  </table>
+  {% if room.sensors %}
+  <table style="margin-top:8px">
+    <tr><th>ID</th><th>Sensor</th><th>Type</th><th>Last value</th><th>New reading</th></tr>
+    {% for s in room.sensors %}
+    <tr>
+      <td>{{ s.sensor_id }}</td><td>{{ s.name }}</td><td>{{ s.kind }}</td>
+      <td>{{ s.value if s.value is not none else '–' }}{{ s.unit if s.value is not none }}</td>
+      <td>
+        <form method="post" action="{{ url_for('add_reading', sensor_id=s.sensor_id) }}" class="inline">
+          <input name="value" placeholder="{{ 'yes / no' if s.kind == 'MotionSensor' else s.unit }}" style="width:80px">
+          <button>Record</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</div>
+{% endfor %}
+
+<div class="grid">
+  <div class="card">
+    <h3>Add room</h3>
+    <form method="post" action="{{ url_for('add_room') }}">
+      <input name="name" placeholder="Kitchen" required> <button>Add</button>
+    </form>
+  </div>
+  <div class="card">
+    <h3>Add device</h3>
+    <form method="post" action="{{ url_for('add_device') }}">
+      <select name="type">{% for t in device_types %}<option>{{ t }}</option>{% endfor %}</select>
+      <select name="room">{% for r in house.rooms %}<option>{{ r.name }}</option>{% endfor %}</select><br>
+      <input name="name" placeholder="Name" required>
+      <input name="power" placeholder="Watts (optional)" style="width:110px">
+      <button>Add</button>
+    </form>
+  </div>
+  <div class="card">
+    <h3>Add sensor</h3>
+    <form method="post" action="{{ url_for('add_sensor') }}">
+      <select name="type">{% for t in sensor_types %}<option>{{ t }}</option>{% endfor %}</select>
+      <select name="room">{% for r in house.rooms %}<option>{{ r.name }}</option>{% endfor %}</select><br>
+      <input name="name" placeholder="Name" required> <button>Add</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{% block title %}Smart Home{% endblock %} – {{ house.name }}</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #f4f6f8; color: #222; }
+  header { background: #1f3b57; color: #fff; padding: 12px 24px; display: flex; gap: 24px; align-items: center; }
+  header a { color: #fff; text-decoration: none; font-weight: 600; }
+  header .clock { margin-left: auto; font-size: 14px; opacity: .85; }
+  main { padding: 16px 24px; max-width: 1200px; margin: auto; }
+  .card { background: #fff; border-radius: 8px; padding: 14px 18px; margin-bottom: 16px; box-shadow: 0 1px 3px #0002; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #e3e6ea; vertical-align: middle; }
+  th { background: #eef1f4; }
+  .on { color: #1a7f37; font-weight: 600; } .off { color: #888; }
+  .msg { padding: 8px 12px; border-radius: 6px; margin-bottom: 8px; }
+  .msg.ok { background: #dff3e4; } .msg.error { background: #fde2e1; color: #8a1c1c; } .msg.warn { background: #fff4d6; }
+  form.inline { display: inline; }
+  input, select, button { font-size: 13px; padding: 3px 6px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+  .alarm { color: #b00020; font-weight: 700; }
+</style>
+</head>
+<body>
+<header>
+  <a href="{{ url_for('index') }}">🏠 {{ house.name }}</a>
+  <a href="{{ url_for('events') }}">History</a>
+  <a href="{{ url_for('report') }}">Report</a>
+  <a href="{{ url_for('analytics') }}">Analytics</a>
+  <span class="clock">Simulation time: {{ now.strftime('%Y-%m-%d %H:%M') }}</span>
+</header>
+<main>
+  {% for w in warnings %}<div class="msg warn">⚠ {{ w }}</div>{% endfor %}
+  {% for category, message in get_flashed_messages(with_categories=true) %}
+    <div class="msg {{ category }}">{{ message }}</div>
+  {% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}History{% endblock %}
+{% block content %}
+<div class="card">
+  <h3>Search the history</h3>
+  <form method="get">
+    From <input type="date" name="start" value="{{ args.get('start','') }}">
+    to <input type="date" name="end" value="{{ args.get('end','') }}">
+    Type <select name="type"><option value="">any</option>
+      {% for t in event_types %}<option value="{{ t.value }}" {{ 'selected' if args.get('type') == t.value }}>{{ t.value }}</option>{% endfor %}
+    </select>
+    Room <select name="room"><option value="">any</option>
+      {% for r in house.rooms %}<option {{ 'selected' if args.get('room') == r.name }}>{{ r.name }}</option>{% endfor %}
+    </select>
+    Name <input name="text" value="{{ args.get('text','') }}" style="width:100px">
+    Value <input name="min" value="{{ args.get('min','') }}" placeholder="min" style="width:55px">
+    – <input name="max" value="{{ args.get('max','') }}" placeholder="max" style="width:55px">
+    <button>Search</button> <a href="{{ url_for('events') }}">clear</a>
+  </form>
+</div>
+{% if error %}<div class="msg error">{{ error }}</div>{% endif %}
+<div class="card">
+  <b>{{ total }}</b> matching events{% if total > 300 %} (newest 300 shown){% endif %}
+  <table>
+    <tr><th>#</th><th>Time</th><th>Type</th><th>Room</th><th>Source</th><th>Value</th><th>Resulting state</th><th>Note</th></tr>
+    {% for e in results %}
+    <tr>
+      <td>{{ e.event_id }}</td><td>{{ e.timestamp.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ e.event_type.value }}</td>
+      <td>{{ e.room }}</td><td>{{ e.source_name }}</td>
+      <td>{% if e.value is not none %}{{ '%g' % e.value }} {{ e.unit }}{% endif %}</td>
+      <td>{{ e.resulting_state }}</td><td>{{ e.description }}</td>
+    </tr>
+    {% else %}<tr><td colspan="8"><i>No events match these filters.</i></td></tr>{% endfor %}
+  </table>
+</div>
+{% endblock %}
