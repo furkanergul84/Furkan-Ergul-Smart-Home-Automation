@@ -8,7 +8,8 @@ Rules and their known false positives
 -------------------------------------
 EnergySpikeRule(factor=3.0, min_history=5)
     Flags an hourly energy reading that is more than `factor` times the
-    device's average of its previous readings.
+    device's average of its previous readings. A long spike (e.g. a siren
+    running for hours) is reported once, when it starts, not every hour.
     False positive: a lamp that was dimmed to 10% for days and is then set
     to 100% looks like a "spike" although it is normal use.
 
@@ -79,6 +80,7 @@ class EnergySpikeRule(AnomalyRule):
 
     def check(self, events: Sequence[Event]) -> list[Anomaly]:
         history: dict[str, list[Decimal]] = defaultdict(list)
+        in_spike: set[str] = set()      # devices whose spike was already reported
         found = []
         for event in events:
             if event.event_type is not EventType.ENERGY_USED or event.value is None:
@@ -86,7 +88,10 @@ class EnergySpikeRule(AnomalyRule):
             previous = history[event.source_id]
             if len(previous) >= self._min_history:
                 average = sum(previous) / len(previous)
-                if event.value > average * self._factor:
+                if event.value <= average * self._factor:
+                    in_spike.discard(event.source_id)
+                elif event.source_id not in in_spike:
+                    in_spike.add(event.source_id)
                     found.append(Anomaly(self.name, event.timestamp, event.source_name, event.room,
                                          f"{event.value.normalize():f} kWh is more than {self._factor}x "
                                          f"the average {average:.3f} kWh"))
