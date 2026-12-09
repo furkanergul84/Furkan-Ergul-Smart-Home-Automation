@@ -4,3 +4,6 @@ __pycache__/
 venv/
 .idea/
 .vscode/
+data/home.json
+*.corrupt
+*.tmp
