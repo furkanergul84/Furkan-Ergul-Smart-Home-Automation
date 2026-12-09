@@ -1,4 +1,4 @@
-# Smart Home Automation System – Stage 1
+# Smart Home Automation System
 
 [![Tests](https://github.com/furkanergul84/Furkan-Ergul-Smart-Home-Automation/actions/workflows/tests.yml/badge.svg)](https://github.com/furkanergul84/Furkan-Ergul-Smart-Home-Automation/actions/workflows/tests.yml)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
@@ -6,114 +6,134 @@
 **Course:** Object Based Programming (2019G0005), İstanbul Esenyurt University
 **Lecturer:** Dr. Coşkun Şahin
 **Student:** Furkan Ergül
-**Assignment:** #8 Smart Home Automation System (Midterm – Stage 1: Architecture)
+**Project:** #8 Smart Home Automation System – Stage 1 (midterm), Stage 2 and Stage 3 (final)
 
-A smart home simulation written in Python using Object-Oriented Programming.
-Stage 1 models the main components of a smart home:
+A smart home simulation written in Python with Object-Oriented Programming:
+devices and sensors in rooms, a full event history, automation rules,
+energy reports with a tiered electricity bill, anomaly detection, JSON
+persistence and a small Flask web interface.
 
-- **Device** (abstract) → **Light**, **Thermostat**, **Camera**, **AlarmSystem**
-- **Sensor** (abstract) → **TemperatureSensor**, **MotionSensor**, **SmokeSensor**
-- **Room** – holds devices and sensors
-- **House** – made of rooms
-- **Controller** – controls the whole house (switching, searching, reporting)
-
-The design of each class and the OOP principles used are explained in
-[Report_01.md](Report_01.md), together with the UML class diagram.
+| Document | Content |
+|---|---|
+| [Report_01.md](Report_01.md) | Stage 1 – architecture, OOP principles per class, UML |
+| [Report_02.md](Report_02.md) | Stage 2 & 3 – implementation, algorithms, OOP principles, **updated UML** |
 
 ---
 
-## Requirements
+## 1. Setup
 
-- **Python 3.10 or newer** ([python.org/downloads](https://www.python.org/downloads/))
-- No external libraries are needed (only the Python standard library is used).
-
-Check your Python version:
-
-```bash
-python --version
-```
-
-## Setup
+Requirements: **Python 3.10+** and Flask (only needed for the web interface).
 
 ```bash
 git clone https://github.com/furkanergul84/Furkan-Ergul-Smart-Home-Automation.git
 cd Furkan-Ergul-Smart-Home-Automation
+pip install -r requirements.txt
 ```
 
-## Running the demo
+## 2. Run
+
+### Web interface (data entry, management, reporting)
+
+```bash
+python -m web.app
+```
+
+Open **http://127.0.0.1:5000** in the browser.
+
+| Page | What you can do |
+|---|---|
+| **Home** `/` | list rooms/devices/sensors, switch devices on/off, change settings (brightness, target temperature, recording, armed), enter sensor readings, add rooms/devices/sensors, simulate N hours, reset demo data |
+| **History** `/events` | search the event log by date range, event type, room, name and value range |
+| **Report** `/report` | monthly energy summary per room, tiered electricity bill with VAT, running total |
+| **Analytics** `/analytics` | top-3 devices by energy, peak/busiest hour, most active room, anomalies, alert outbox |
+
+Data is saved automatically to `data/home.json` after every change and
+loaded again on the next start (the file is created with demo data on the
+first start; a corrupt file is moved to `home.json.corrupt` and the app
+starts with demo data instead of crashing).
+
+### Console demo
 
 ```bash
 python main.py
 ```
 
-The demo builds a sample house (Living Room, Bedroom, Entrance), turns devices
-on, feeds sensor readings to the thermostats, records with the camera, arms
-the alarm, shows validation errors and prints the power consumption of every
-device. A shortened sample output:
+Prints every feature step by step with section titles (`STAGE 1 …`,
+`STAGE 2 …`, `STAGE 3 …`).
 
-```text
-=== House 'My Smart Home' (3 rooms, 2074.0 W) ===
-
-Room 'Living Room' (3 devices, 2 sensors, 2066.0 W)
-   [Light      ] Ceiling Light        ON  | brightness 100%
-   [Light      ] Reading Lamp         ON  | brightness 40%
-   [Thermostat ] Living Thermostat    ON  | target 22.0°C, now 18.5°C, heating
-   <TemperatureSensor> Living Temp Sensor: 18.5°C
-   <SmokeSensor> Living Smoke Sensor: 2%
-...
-5) Validation and errors (encapsulation protects the objects)
-   InvalidValueError -> Brightness must be between 0 and 100.
-   DeviceOffError    -> Cannot start recording: 'Spare Camera' is OFF.
-```
-
-## Running the tests
+### Tests
 
 ```bash
 python -m unittest -v
 ```
 
-33 unit tests cover the devices, sensors, rooms, house and controller.
-The tests also run automatically on GitHub Actions on every push (see the badge above).
+96 unit tests (value objects, history/search/reports, tariff loading,
+polymorphism, persistence round-trip, billing, anomaly rules, automation,
+analytics and the web routes). They also run on GitHub Actions on every push.
 
-## Using the classes in your own code
+### Suggested presentation flow
 
-```python
-from smart_home import House, Controller, Light, Thermostat, TemperatureSensor
+1. `python main.py` – show the console output section by section.
+2. `python -m web.app` – on the home page enter **16** for *Living Temp Sensor*
+   (heater turns on automatically), then **45** for *Living Smoke Sensor*
+   (alarm, camera snapshot, alert e-mail), then simulate **48** hours.
+3. Open **Report** (bill) and **Analytics** (top-3, anomalies, outbox).
+4. Show the code: `smart_home/values.py`, `devices.py`, `events.py`, `billing.py`, `anomaly.py`.
 
-house = House("My Home")
-kitchen = house.add_room("Kitchen")
-kitchen.add_device(Light("Kitchen Light", power_watts=40))
-kitchen.add_device(Thermostat("Kitchen Thermostat", target_temperature=21))
-kitchen.add_sensor(TemperatureSensor("Kitchen Temp"))
+---
 
-controller = Controller(house)
-controller.turn_on_room("Kitchen")
-print(controller.status_report())
-```
+## 3. Features and where they are
 
-## Project structure
+| Requirement (final assignment) | Implementation |
+|---|---|
+| 1. Core operations + operation log | every state change is an `Event` in `EventLog` with time, type, value and resulting state – `events.py`, `devices.py`, `sensors.py` |
+| 2. Value object + operator overloading | immutable `Energy` (kWh) and `Money` (TRY) with `+ - * == <`, unit checks – `values.py` |
+| 3. Encapsulation + validation | private state, read-only properties, validating setters, custom errors |
+| 4. Search & filtering | `EventLog.search()` – date range, type, room, kind, name text, numeric range |
+| 5. Iterative calculation + summary | `total_energy()`, `running_energy()`, `ReportGenerator.monthly_summary()` – `reports.py` |
+| 6. External reference data | `data/tariff.json` (dated mock tariff) loaded by `load_tariff()` with fallback – `tariff.py` |
+| 7. Inheritance + polymorphism | `Device` → Light/Thermostat/Camera/AlarmSystem with different `current_power`, `settings()`, `apply_setting()`; rule hierarchies |
+| 8. Custom exceptions | `exceptions.py`; caught in the web layer and shown to the user |
+| 9. Persistence | `to_dict/from_dict` on every model + `JsonRepository` – `storage.py` |
+| 10. Unit tests | `tests/` – 96 tests |
+| 11. Domain computation | tiered monthly electricity bill with VAT and explicit rounding – `billing.py` |
+| 12. Anomaly detection | `EnergySpikeRule`, `FrequentToggleRule`, `TemperatureOutlierRule` – `anomaly.py` |
+| 13. Web interface | Flask app with list/create/update/report/analytics pages – `web/` |
+| 14. Analytics | top-3 devices, peak hour, busiest hour, most active room – `analytics.py` |
+| 15. Documentation | this README, `Report_02.md` with updated UML, docstrings, `requirements.txt` |
+| Project-specific | heating automation (temperature < threshold → heater on), energy per room, device sorting, schedule engine, fire / break-in detection with camera snapshot sent to a pre-defined target |
+
+## 4. Project structure
 
 ```text
 .
-├── main.py                  # demonstration script
-├── smart_home/              # the package
-│   ├── __init__.py          # public API of the package
-│   ├── devices.py           # Device (abstract), Light, Thermostat, Camera, AlarmSystem
-│   ├── sensors.py           # Sensor (abstract), TemperatureSensor, MotionSensor, SmokeSensor
-│   ├── room.py              # Room
-│   ├── house.py             # House
-│   ├── controller.py        # Controller
-│   └── exceptions.py        # custom exceptions
-├── tests/                   # unit tests (unittest)
-├── .github/workflows/       # GitHub Actions: runs the tests on every push
-├── Readme.md                # this file
-└── Report_01.md             # OOP report + UML diagram
+├── main.py                  # console demonstration of all stages
+├── requirements.txt         # flask
+├── data/
+│   └── tariff.json          # external reference data (electricity tariff)
+├── smart_home/              # domain model (no web code inside)
+│   ├── values.py            # Energy, Money (immutable value objects)
+│   ├── exceptions.py        # custom exception hierarchy
+│   ├── clock.py             # SystemClock, SimulatedClock
+│   ├── events.py            # Event, EventType, EventLog (history, search, totals)
+│   ├── devices.py           # Device (abstract) + Light, Thermostat, Camera, AlarmSystem
+│   ├── sensors.py           # Sensor (abstract) + Temperature/Motion/Smoke sensors
+│   ├── room.py, house.py    # Room (aggregation), House (composition)
+│   ├── controller.py        # Controller facade: switching, sorting, automation, simulation
+│   ├── automation.py        # HeatingRule, ScheduleRule, EmergencyRule
+│   ├── notifications.py     # Notifier (abstract), OutboxNotifier (simulated e-mail)
+│   ├── reports.py           # monthly / daily summaries
+│   ├── tariff.py            # tariff loading with fallback
+│   ├── billing.py           # tiered bill calculation
+│   ├── anomaly.py           # rule-based anomaly detection
+│   ├── analytics.py         # top-3, peak hour, most active room
+│   ├── storage.py           # JsonRepository (save/load)
+│   ├── demo.py              # demo house
+│   └── service.py           # HomeService: wires everything for the web app
+├── web/
+│   ├── app.py               # Flask routes
+│   └── templates/           # HTML pages
+├── tests/                   # unittest suite
+├── Report_01.md             # Stage 1 report
+└── Report_02.md             # Stage 2 & 3 report
 ```
-
-## Roadmap
-
-| Stage | Content | Status |
-|---|---|---|
-| 1 | Architecture: Device, Sensor, Controller, Room, House, device inheritance | ✅ Done |
-| 2 | Automation rules (temperature threshold → heater), energy log per room, sorting devices | Planned |
-| 3 | Event-driven design (SensorTriggeredEvent), web pages, scheduling, emergency alerts | Planned |
