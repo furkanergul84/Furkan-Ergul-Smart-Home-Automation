@@ -7,6 +7,7 @@ and in which unit they are measured.
 
 from abc import ABC, abstractmethod
 
+from .events import EventType
 from .exceptions import InvalidValueError
 
 
@@ -22,6 +23,8 @@ class Sensor(ABC):
         self._sensor_id = f"SEN-{Sensor._id_counter:03d}"
         self._name = name.strip()
         self._value = None  # last measured value, None = no reading yet
+        self._event_log = None  # set by Room.add_sensor()
+        self._room_name = ""
 
     @property
     def sensor_id(self) -> str:
@@ -35,10 +38,31 @@ class Sensor(ABC):
     def value(self):
         return self._value
 
+    @property
+    def kind(self) -> str:
+        return type(self).__name__
+
+    def attach(self, event_log, room_name: str) -> None:
+        self._event_log = event_log
+        self._room_name = room_name
+
+    def detach(self) -> None:
+        self._event_log = None
+        self._room_name = ""
+
     def record(self, value) -> None:
-        """Store a new reading after it has been validated by the subclass."""
+        """Store a new reading after it has been validated by the subclass.
+
+        An invalid reading raises InvalidValueError and the previous value
+        is kept (state is preserved). Every valid reading is logged.
+        """
         self._validate(value)
         self._value = value
+        if self._event_log is not None:
+            numeric = int(value) if isinstance(value, bool) else value
+            self._event_log.record(EventType.SENSOR_READING, self._sensor_id, self._name,
+                                   self.kind, self._room_name, numeric, self.unit,
+                                   str(value), "reading")
 
     # ---- abstract members ----------------------------------------------
     @property

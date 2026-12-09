@@ -1,14 +1,21 @@
 """Devices of the smart home.
 
 `Device` is an abstract base class. It holds everything that is common to
-all devices (id, name, power, on/off state). Concrete device types
-(Light, Thermostat, Camera, AlarmSystem) inherit from it and add their own
-behaviour.
+all devices (id, name, power, on/off state, event logging, energy use).
+Concrete device types (Light, Thermostat, Camera, AlarmSystem) inherit from
+it and add their own behaviour.
+
+Every state-changing method writes an Event into the house's EventLog
+(when the device has been placed in a room of a house).
 """
+
+from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
+from .events import EventType
 from .exceptions import DeviceOffError, InvalidValueError
+from .values import Energy
 
 
 class Device(ABC):
@@ -20,6 +27,8 @@ class Device(ABC):
     def __init__(self, name: str, power_watts: float) -> None:
         if not isinstance(name, str) or not name.strip():
             raise InvalidValueError("Device name cannot be empty.")
+        if isinstance(power_watts, bool) or not isinstance(power_watts, (int, float)):
+            raise InvalidValueError("Power must be a number.")
         if power_watts < 0:
             raise InvalidValueError("Power consumption cannot be negative.")
 
@@ -28,6 +37,8 @@ class Device(ABC):
         self._name = name.strip()
         self._power_watts = float(power_watts)
         self._is_on = False
+        self._event_log = None   # set by Room.add_device()
+        self._room_name = ""
 
     # ------------------------------------------------------------------ #
     # Class method: works on the class itself, not on one object.
@@ -58,24 +69,72 @@ class Device(ABC):
         return self._is_on
 
     @property
+    def room_name(self) -> str:
+        return self._room_name
+
+    @property
     def current_power(self) -> float:
         """Power the device is consuming right now (0 when OFF)."""
         return self._power_watts if self._is_on else 0.0
 
     # ------------------------------------------------------------------ #
+    # Event logging
+    # ------------------------------------------------------------------ #
+    def attach(self, event_log, room_name: str) -> None:
+        """Connect the device to the history of the room/house it is placed in."""
+        self._event_log = event_log
+        self._room_name = room_name
+
+    def detach(self) -> None:
+        self._event_log = None
+        self._room_name = ""
+
+    def state_summary(self) -> str:
+        return f"{'ON' if self._is_on else 'OFF'} | {self.status()}"
+
+    def _emit(self, event_type: EventType, value=None, unit: str = "",
+              description: str = "") -> None:
+        """Write one event; does nothing if the device is not in a house yet."""
+        if self._event_log is not None:
+            self._event_log.record(event_type, self._device_id, self._name,
+                                   self.device_type, self._room_name, value, unit,
+                                   self.state_summary(), description)
+
+    # ------------------------------------------------------------------ #
     # Common behaviour
     # ------------------------------------------------------------------ #
     def turn_on(self) -> None:
-        self._is_on = True
+        if not self._is_on:
+            self._is_on = True
+            self._emit(EventType.POWER_ON, description="turned on")
 
     def turn_off(self) -> None:
-        self._is_on = False
+        if self._is_on:
+            self._is_on = False
+            self._emit(EventType.POWER_OFF, description="turned off")
 
     def toggle(self) -> None:
         if self._is_on:
             self.turn_off()
         else:
             self.turn_on()
+
+    def energy_for(self, hours) -> Energy:
+        """Energy the device would use in `hours` with its current state.
+
+        Template method: the formula is written once here, but
+        `current_power` is overridden by the subclasses, so every device
+        type computes its consumption in its own way (polymorphism).
+        """
+        return Energy.from_power(self.current_power, hours)
+
+    def consume(self, hours) -> Energy:
+        """Simulate `hours` of operation and log the energy used."""
+        energy = self.energy_for(hours)
+        if energy:
+            self._emit(EventType.ENERGY_USED, energy.kwh, "kWh",
+                       f"{hours} h at {self.current_power:.1f} W")
+        return energy
 
     def _require_on(self, action: str) -> None:
         """Helper used by subclasses: raise an error if the device is OFF."""
@@ -129,9 +188,13 @@ class Light(Device):
 
     @brightness.setter
     def brightness(self, value: int) -> None:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise InvalidValueError("Brightness must be a number.")
         if not 0 <= value <= 100:
             raise InvalidValueError("Brightness must be between 0 and 100.")
-        self._brightness = int(value)
+        if int(value) != self._brightness:
+            self._brightness = int(value)
+            self._emit(EventType.SETTING_CHANGED, self._brightness, "%", "brightness")
 
     @property
     def current_power(self) -> float:
@@ -165,11 +228,15 @@ class Thermostat(Device):
 
     @target_temperature.setter
     def target_temperature(self, value: float) -> None:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise InvalidValueError("Target temperature must be a number.")
         if not self.MIN_TEMP <= value <= self.MAX_TEMP:
             raise InvalidValueError(
                 f"Target temperature must be between {self.MIN_TEMP} and {self.MAX_TEMP} °C."
             )
-        self._target_temperature = float(value)
+        if float(value) != self._target_temperature:
+            self._target_temperature = float(value)
+            self._emit(EventType.SETTING_CHANGED, value, "°C", "target temperature")
 
     @property
     def current_temperature(self):
@@ -216,10 +283,14 @@ class Camera(Device):
 
     def start_recording(self) -> None:
         self._require_on("start recording")
-        self._is_recording = True
+        if not self._is_recording:
+            self._is_recording = True
+            self._emit(EventType.SETTING_CHANGED, description="recording started")
 
     def stop_recording(self) -> None:
-        self._is_recording = False
+        if self._is_recording:
+            self._is_recording = False
+            self._emit(EventType.SETTING_CHANGED, description="recording stopped")
 
     def turn_off(self) -> None:
         # Overridden: a camera that is switched off also stops recording.
@@ -257,12 +328,17 @@ class AlarmSystem(Device):
 
     def arm(self) -> None:
         self._require_on("arm the alarm")
-        self._is_armed = True
+        if not self._is_armed:
+            self._is_armed = True
+            self._emit(EventType.SETTING_CHANGED, description="armed")
 
     def disarm(self) -> None:
+        was_active = self._is_armed or self._is_triggered
         self._is_armed = False
         self._is_triggered = False
         self._trigger_reason = None
+        if was_active:
+            self._emit(EventType.SETTING_CHANGED, description="disarmed")
 
     def trigger(self, reason: str) -> bool:
         """Trigger the alarm. Returns True only if the alarm was armed."""
@@ -270,6 +346,7 @@ class AlarmSystem(Device):
             return False
         self._is_triggered = True
         self._trigger_reason = reason
+        self._emit(EventType.ALARM, description=reason)
         return True
 
     def turn_off(self) -> None:

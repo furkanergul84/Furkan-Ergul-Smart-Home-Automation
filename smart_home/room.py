@@ -12,10 +12,11 @@ class Room:
     the room and only placed into it. They can be removed and still exist.
     """
 
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, event_log=None) -> None:
         if not isinstance(name, str) or not name.strip():
             raise InvalidValueError("Room name cannot be empty.")
         self._name = name.strip()
+        self._event_log = event_log  # history of the house (may be None)
         # Internal collections are private: other classes use methods instead.
         self._devices: dict[str, Device] = {}
         self._sensors: dict[str, Sensor] = {}
@@ -31,12 +32,15 @@ class Room:
         if device.device_id in self._devices:
             raise DuplicateError(f"'{device.name}' is already in {self._name}.")
         self._devices[device.device_id] = device
+        device.attach(self._event_log, self._name)
 
     def remove_device(self, device_id: str) -> Device:
         try:
-            return self._devices.pop(device_id)
+            device = self._devices.pop(device_id)
         except KeyError:
             raise DeviceNotFoundError(f"No device {device_id} in {self._name}.") from None
+        device.detach()
+        return device
 
     def get_device(self, device_id: str) -> Device:
         try:
@@ -60,10 +64,19 @@ class Room:
         if sensor.sensor_id in self._sensors:
             raise DuplicateError(f"'{sensor.name}' is already in {self._name}.")
         self._sensors[sensor.sensor_id] = sensor
+        sensor.attach(self._event_log, self._name)
 
     def remove_sensor(self, sensor_id: str) -> Sensor:
         try:
-            return self._sensors.pop(sensor_id)
+            sensor = self._sensors.pop(sensor_id)
+        except KeyError:
+            raise DeviceNotFoundError(f"No sensor {sensor_id} in {self._name}.") from None
+        sensor.detach()
+        return sensor
+
+    def get_sensor(self, sensor_id: str) -> Sensor:
+        try:
+            return self._sensors[sensor_id]
         except KeyError:
             raise DeviceNotFoundError(f"No sensor {sensor_id} in {self._name}.") from None
 
