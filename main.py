@@ -4,9 +4,18 @@ Run with:  python main.py
 """
 
 import sys
+import tempfile
 from datetime import datetime
+from pathlib import Path
 
+from smart_home.demo import build_demo_house
 from smart_home import (
+    Analytics,
+    AnomalyDetector,
+    BillCalculator,
+    EmergencyRule,
+    JsonRepository,
+    OutboxNotifier,
     AlarmSystem,
     Camera,
     Controller,
@@ -23,30 +32,6 @@ from smart_home import (
     Thermostat,
     load_tariff,
 )
-
-
-def build_demo_house(clock=None) -> House:
-    """Create a sample house with rooms, devices and sensors."""
-    house = House("My Smart Home", clock or SimulatedClock(datetime(2026, 11, 28, 8, 0)))
-
-    living_room = house.add_room("Living Room")
-    living_room.add_device(Light("Ceiling Light", power_watts=60))
-    living_room.add_device(Light("Reading Lamp", power_watts=15, brightness=40))
-    living_room.add_device(Thermostat("Living Thermostat", target_temperature=22))
-    living_room.add_sensor(TemperatureSensor("Living Temp Sensor"))
-    living_room.add_sensor(SmokeSensor("Living Smoke Sensor"))
-
-    bedroom = house.add_room("Bedroom")
-    bedroom.add_device(Light("Bedside Lamp", power_watts=8, brightness=30))
-    bedroom.add_device(Thermostat("Bedroom Thermostat", target_temperature=19))
-    bedroom.add_sensor(TemperatureSensor("Bedroom Temp Sensor"))
-
-    entrance = house.add_room("Entrance")
-    entrance.add_device(Camera("Door Camera"))
-    entrance.add_device(AlarmSystem("Main Alarm"))
-    entrance.add_sensor(MotionSensor("Door Motion Sensor"))
-
-    return house
 
 
 def section(title: str) -> None:
@@ -109,6 +94,52 @@ def main() -> None:
     print(tariff)
     if warning:
         print("WARNING:", warning)
+
+    section("STAGE 3 - Polymorphism: one call, four different energy formulas")
+    for device in house.all_devices:
+        print(f"   {device.device_type:<11} {device.name:<20} 1 h -> {device.energy_for(1)}")
+
+    section("STAGE 3 - Tiered monthly bill (domain computation)")
+    for bill in BillCalculator(tariff).monthly_bills(house.event_log):
+        print(bill)
+
+    section("STAGE 3 - Anomaly detection (parameterized rules)")
+    lamp.brightness = 10
+    lamp.turn_on()
+    controller.simulate(6)
+    lamp.brightness = 100          # sudden 10x higher consumption
+    controller.simulate(1)
+    for anomaly in AnomalyDetector().detect(house.event_log) or ["no anomalies"]:
+        print("  ", anomaly)
+
+    section("STAGE 3 - Emergency: smoke detected -> alarm, camera snapshot, alert")
+    outbox = OutboxNotifier("e-mail")
+    controller.add_rule(EmergencyRule(outbox, "owner@example.com", smoke_threshold=30))
+    living.sensors_of_type(SmokeSensor)[0].record(45)
+    for action in controller.run_automation():
+        print("  ", action)
+    for message in outbox.messages:
+        print(f"   OUTBOX -> {message['to']}: {message['message']} [{message['attachment']['file']}]")
+
+    controller.simulate(2)          # the siren now uses extra power
+    print("   after the alarm:")
+    for anomaly in AnomalyDetector().detect(house.event_log)[-1:]:
+        print("  ", anomaly)
+
+    section("STAGE 3 - Analytics")
+    stats = Analytics(house.event_log).summary()
+    for name, energy in stats["top_devices"]:
+        print(f"   top device: {name:<20} {energy}")
+    print(f"   peak consumption hour: {stats['peak_hour'][0]:02d}:00, "
+          f"most active room: {stats['most_active_room'][0]}")
+
+    section("STAGE 3 - Persistence: save, reload and compare")
+    with tempfile.TemporaryDirectory() as folder:
+        repository = JsonRepository(Path(folder) / "home.json")
+        repository.save(house)
+        loaded = repository.load()
+        print(f"   saved {len(house.event_log)} events, loaded {len(loaded.event_log)} events; "
+              f"total energy equal: {loaded.event_log.total_energy() == house.event_log.total_energy()}")
 
 
 if __name__ == "__main__":
