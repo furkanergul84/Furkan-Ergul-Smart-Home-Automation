@@ -25,6 +25,7 @@ class Device(ABC):
     _id_counter = 0
     # Registry of concrete device classes, filled automatically by __init_subclass__.
     _registry: dict[str, type] = {}
+    ICON = "🔌"   # shown in the web UI; every subclass overrides it
 
     def __init_subclass__(cls, **kwargs) -> None:
         """Every concrete subclass registers itself (used by the factory and by loading)."""
@@ -246,6 +247,8 @@ class Device(ABC):
 class Light(Device):
     """A dimmable light."""
 
+    ICON = "💡"
+
     def __init__(self, name: str, power_watts: float = 10, brightness: int = 100) -> None:
         super().__init__(name, power_watts)  # call the parent constructor
         self._brightness = 0
@@ -294,6 +297,8 @@ class Light(Device):
 
 class Thermostat(Device):
     """Controls the heater of a room according to a target temperature."""
+
+    ICON = "🌡️"
 
     MIN_TEMP = 5.0
     MAX_TEMP = 35.0
@@ -378,6 +383,7 @@ class Camera(Device):
     """
 
     STANDBY_FACTOR = 0.4
+    ICON = "📷"
 
     def __init__(self, name: str, power_watts: float = 5) -> None:
         super().__init__(name, power_watts)
@@ -454,6 +460,7 @@ class AlarmSystem(Device):
     """
 
     SIREN_WATTS = 30.0
+    ICON = "🚨"
 
     def __init__(self, name: str, power_watts: float = 3) -> None:
         super().__init__(name, power_watts)

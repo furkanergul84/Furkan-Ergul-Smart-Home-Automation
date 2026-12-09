@@ -16,6 +16,7 @@ class Sensor(ABC):
 
     _id_counter = 0
     _registry: dict = {}
+    ICON = "📟"
 
     def __init_subclass__(cls, **kwargs) -> None:
         super().__init_subclass__(**kwargs)
@@ -52,6 +53,11 @@ class Sensor(ABC):
         except KeyError as error:
             raise InvalidValueError(f"Saved sensor is missing field {error}.") from None
         return sensor
+
+    @property
+    def input_hint(self) -> str:
+        """Placeholder text for a web form field."""
+        return self.unit
 
     def parse(self, text: str):
         """Convert text from a form into a value of the right type for this sensor."""
@@ -130,6 +136,8 @@ class Sensor(ABC):
 class TemperatureSensor(Sensor):
     """Measures air temperature in °C."""
 
+    ICON = "🌡️"
+
     MIN_VALUE = -50.0
     MAX_VALUE = 100.0
 
@@ -148,6 +156,12 @@ class TemperatureSensor(Sensor):
 
 class MotionSensor(Sensor):
     """Detects movement: True = motion detected, False = no motion."""
+
+    ICON = "🏃"
+
+    @property
+    def input_hint(self) -> str:
+        return "yes / no"
 
     def parse(self, text: str):
         # Overridden: motion readings are yes/no, not numbers.
@@ -169,6 +183,8 @@ class MotionSensor(Sensor):
 
 class SmokeSensor(Sensor):
     """Measures smoke density as a percentage (0-100)."""
+
+    ICON = "💨"
 
     @property
     def unit(self) -> str:

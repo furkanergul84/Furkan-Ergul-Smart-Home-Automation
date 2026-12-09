@@ -1,27 +1,31 @@
 {% extends "base.html" %}
 {% block title %}Report{% endblock %}
 {% block content %}
-<div class="card">
-  <h3>Energy report</h3>
-  Total energy in history: <b>{{ total }}</b> &nbsp;|&nbsp; running total after last event: <b>{{ running or '–' }}</b>
-  <p><small>{{ tariff }}</small></p>
+<h2 class="page">📊 Energy report</h2>
+<div class="stats">
+  <div class="stat green"><div class="label">Total energy (history)</div><div class="value num">{{ total }}</div></div>
+  <div class="stat"><div class="label">Running total (last event)</div><div class="value num">{{ running or '–' }}</div></div>
+  <div class="stat amber"><div class="label">Months in history</div><div class="value">{{ summaries | length }}</div></div>
 </div>
 <div class="card">
-  <h3>Monthly summary and bill</h3>
+  <h3>🧾 Monthly summary &amp; tiered electricity bill</h3>
+  <p class="muted" style="margin-top:-6px">{{ tariff }}</p>
   <table>
     <tr><th>Month</th><th>Energy</th><th>Events</th><th>Alarms</th><th>By room</th><th>Bill lines</th><th>Subtotal</th><th>VAT</th><th>Total</th></tr>
     {% for s in summaries %}{% set b = bills[s.period] %}
     <tr>
-      <td>{{ s.period }}</td><td>{{ s.energy }}</td><td>{{ s.event_count }}</td><td>{{ s.alarm_count }}</td>
-      <td>{% for room, e in s.energy_by_room.items() %}{{ room }}: {{ e }}<br>{% endfor %}</td>
-      <td>{% for l in b.lines %}{{ l.band }}: {{ l.energy }} × {{ l.unit_price.amount }} = {{ l.amount }}<br>{% endfor %}</td>
-      <td>{{ b.subtotal }}</td><td>{{ b.vat }}</td><td><b>{{ b.total }}</b></td>
+      <td><b>{{ s.period }}</b></td><td class="num">{{ s.energy }}</td><td class="num">{{ s.event_count }}</td>
+      <td>{% if s.alarm_count %}<span class="badge alarm">{{ s.alarm_count }}</span>{% else %}0{% endif %}</td>
+      <td class="muted">{% for room, e in s.energy_by_room.items() %}{{ room }}: {{ e }}<br>{% endfor %}</td>
+      <td class="muted">{% for l in b.lines %}{{ l.band }}: {{ l.energy }} × {{ l.unit_price.amount }} = {{ l.amount }}<br>{% endfor %}</td>
+      <td class="num">{{ b.subtotal }}</td><td class="num">{{ b.vat }}</td><td class="num big">{{ b.total }}</td>
     </tr>
-    {% else %}<tr><td colspan="9"><i>No history yet – run a simulation on the home page.</i></td></tr>{% endfor %}
+    {% else %}<tr><td colspan="9" class="empty">No history yet – run a simulation on the dashboard.</td></tr>{% endfor %}
   </table>
 </div>
 <div class="card">
-  <h3>Energy per room (all time)</h3>
-  <table>{% for room, e in by_room.items() %}<tr><td>{{ room }}</td><td>{{ e }}</td></tr>{% endfor %}</table>
+  <h3>🏠 Energy per room (all time)</h3>
+  <table>{% for room, e in by_room.items() %}<tr><td>{{ room }}</td><td class="num"><b>{{ e }}</b></td></tr>
+  {% else %}<tr><td class="empty">No data.</td></tr>{% endfor %}</table>
 </div>
 {% endblock %}

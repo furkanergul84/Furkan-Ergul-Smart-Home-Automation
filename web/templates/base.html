@@ -2,33 +2,108 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>{% block title %}Smart Home{% endblock %} – {{ house.name }}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Smart Home{% endblock %} · {{ house.name }}</title>
 <style>
-  body { font-family: system-ui, sans-serif; margin: 0; background: #f4f6f8; color: #222; }
-  header { background: #1f3b57; color: #fff; padding: 12px 24px; display: flex; gap: 24px; align-items: center; }
-  header a { color: #fff; text-decoration: none; font-weight: 600; }
-  header .clock { margin-left: auto; font-size: 14px; opacity: .85; }
-  main { padding: 16px 24px; max-width: 1200px; margin: auto; }
-  .card { background: #fff; border-radius: 8px; padding: 14px 18px; margin-bottom: 16px; box-shadow: 0 1px 3px #0002; }
-  table { border-collapse: collapse; width: 100%; font-size: 14px; }
-  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #e3e6ea; vertical-align: middle; }
-  th { background: #eef1f4; }
-  .on { color: #1a7f37; font-weight: 600; } .off { color: #888; }
-  .msg { padding: 8px 12px; border-radius: 6px; margin-bottom: 8px; }
-  .msg.ok { background: #dff3e4; } .msg.error { background: #fde2e1; color: #8a1c1c; } .msg.warn { background: #fff4d6; }
-  form.inline { display: inline; }
-  input, select, button { font-size: 13px; padding: 3px 6px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
-  .alarm { color: #b00020; font-weight: 700; }
+  :root {
+    --bg: #f1f5f9; --card: #ffffff; --text: #0f172a; --muted: #64748b; --line: #e2e8f0;
+    --primary: #2563eb; --primary-dark: #1d4ed8; --green: #16a34a; --green-bg: #dcfce7;
+    --red: #dc2626; --red-bg: #fee2e2; --amber-bg: #fef3c7; --amber: #92400e; --gray-bg: #f1f5f9;
+    --radius: 14px; --shadow: 0 1px 2px rgba(15,23,42,.06), 0 4px 16px rgba(15,23,42,.06);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+
+  /* ---- top bar ---- */
+  header { background: linear-gradient(120deg, #0f172a 0%, #1e3a8a 60%, #2563eb 100%); color: #fff;
+           padding: 10px 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 64px;
+           box-shadow: 0 2px 12px rgba(15,23,42,.25); position: sticky; top: 0; z-index: 10; }
+  .brand { font-size: 18px; font-weight: 700; margin-right: 24px; color: #fff; text-decoration: none;
+           display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+  .brand span.logo { background: rgba(255,255,255,.15); border-radius: 10px; padding: 4px 8px; }
+  nav { display: flex; gap: 4px; flex-wrap: nowrap; }
+  nav a { white-space: nowrap; color: #cbd5e1; text-decoration: none; padding: 8px 14px; border-radius: 999px; font-weight: 600; }
+  nav a:hover { color: #fff; background: rgba(255,255,255,.10); }
+  nav a.active { color: #0f172a; background: #fff; }
+  .clock { margin-left: auto; font-size: 13px; background: rgba(255,255,255,.12);
+           padding: 6px 12px; border-radius: 999px; white-space: nowrap; }
+
+  main { padding: 24px 28px 48px; max-width: 1280px; margin: auto; }
+  h2.page { margin: 0 0 16px; font-size: 22px; }
+
+  /* ---- cards & grid ---- */
+  .card { background: var(--card); border-radius: var(--radius); padding: 18px 20px;
+          margin-bottom: 18px; box-shadow: var(--shadow); }
+  .card h3 { margin: 0 0 12px; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+  .card h3 .sub { color: var(--muted); font-weight: 500; font-size: 13px; margin-left: auto; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 16px; margin-bottom: 18px; }
+  .stat { background: var(--card); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow);
+          border-left: 4px solid var(--primary); }
+  .stat .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  .stat .value { font-size: 24px; font-weight: 700; margin-top: 2px; }
+  .stat.green { border-left-color: var(--green); } .stat.red { border-left-color: var(--red); }
+  .stat.amber { border-left-color: #f59e0b; }
+
+  /* ---- tables ---- */
+  table { border-collapse: collapse; width: 100%; }
+  th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .04em;
+       color: var(--muted); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover td, table tr:hover td { background: #f8fafc; }
+  td.id { color: var(--muted); font-family: Consolas, monospace; font-size: 12px; }
+  .icon { font-size: 18px; margin-right: 6px; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* ---- badges, buttons, inputs ---- */
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+           background: var(--gray-bg); color: var(--muted); }
+  .badge.ok { background: var(--green-bg); color: var(--green); }
+  .badge.alarm { background: var(--red-bg); color: var(--red); }
+  .badge.info { background: #dbeafe; color: var(--primary-dark); }
+  button, .btn { font: inherit; font-weight: 600; border: none; cursor: pointer; border-radius: 9px;
+                 padding: 7px 14px; background: var(--primary); color: #fff; transition: .15s; }
+  button:hover { background: var(--primary-dark); }
+  button.ghost { background: transparent; color: var(--primary); border: 1px solid #bfdbfe; }
+  button.ghost:hover { background: #eff6ff; }
+  button.danger { background: transparent; color: var(--red); border: 1px solid #fecaca; }
+  button.small { padding: 4px 10px; font-size: 12px; }
+  .switch { min-width: 62px; border-radius: 999px; padding: 5px 12px; font-size: 12px; }
+  .switch.on { background: var(--green); } .switch.on:hover { background: #15803d; }
+  .switch.off { background: #cbd5e1; color: #334155; } .switch.off:hover { background: #94a3b8; }
+  input, select { font: inherit; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 9px;
+                  background: #fff; color: var(--text); }
+  input:focus, select:focus { outline: 2px solid #93c5fd; border-color: var(--primary); }
+  input.short { width: 70px; } input.tiny { width: 60px; }
+  form.inline { display: inline-flex; align-items: center; gap: 6px; margin: 2px 6px 2px 0; }
+  form.stack { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .setting-name { color: var(--muted); font-size: 12px; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+  .toolbar .spacer { margin-left: auto; }
+  .muted { color: var(--muted); }
+
+  /* ---- messages ---- */
+  .msg { padding: 10px 14px; border-radius: 10px; margin-bottom: 10px; border-left: 4px solid; }
+  .msg.ok { background: var(--green-bg); border-color: var(--green); }
+  .msg.error { background: var(--red-bg); border-color: var(--red); color: #7f1d1d; }
+  .msg.warn { background: var(--amber-bg); border-color: #f59e0b; color: var(--amber); }
+  .empty { color: var(--muted); font-style: italic; padding: 14px 10px; }
+  ol.rank { margin: 0; padding-left: 22px; } ol.rank li { padding: 4px 0; }
+  .big { font-size: 20px; font-weight: 700; }
 </style>
 </head>
 <body>
 <header>
-  <a href="{{ url_for('index') }}">🏠 {{ house.name }}</a>
-  <a href="{{ url_for('events') }}">History</a>
-  <a href="{{ url_for('report') }}">Report</a>
-  <a href="{{ url_for('analytics') }}">Analytics</a>
-  <span class="clock">Simulation time: {{ now.strftime('%Y-%m-%d %H:%M') }}</span>
+  <a class="brand" href="{{ url_for('index') }}"><span class="logo">🏠</span>{{ house.name }}</a>
+  <nav>
+    <a href="{{ url_for('index') }}" class="{{ 'active' if request.endpoint == 'index' }}">Dashboard</a>
+    <a href="{{ url_for('events') }}" class="{{ 'active' if request.endpoint == 'events' }}">History</a>
+    <a href="{{ url_for('report') }}" class="{{ 'active' if request.endpoint == 'report' }}">Report</a>
+    <a href="{{ url_for('analytics') }}" class="{{ 'active' if request.endpoint == 'analytics' }}">Analytics</a>
+  </nav>
+  <span class="clock">🕒 Simulation time: <b>{{ now.strftime('%d %b %Y, %H:%M') }}</b></span>
 </header>
 <main>
   {% for w in warnings %}<div class="msg warn">⚠ {{ w }}</div>{% endfor %}
